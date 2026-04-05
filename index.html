@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NEMESIS — The AI That Learns You</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&family=Rajdhani:wght@300;400;600;700&display=swap');
+
+:root {
+  --neon: #00ffe7;
+  --red: #ff2d55;
+  --warn: #ffcc00;
+  --bg: #050a0f;
+  --border: rgba(0,255,231,0.2);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+body {
+  background: var(--bg);
+  color: #e0f7f4;
+  font-family: 'Rajdhani', sans-serif;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+#gameCanvas {
+  position: absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* HUD */
+#hud {
+  position: absolute; top:0; left:0;
+  width:100%; height:100%;
+  pointer-events: none; z-index: 10;
+}
+
+.hud-panel {
+  background: linear-gradient(135deg,rgba(0,20,30,0.92),rgba(0,10,20,0.85));
+  border: 1px solid var(--border); border-radius: 4px;
+  padding: 7px 12px; backdrop-filter: blur(8px);
+  box-shadow: 0 0 20px rgba(0,255,231,0.07), inset 0 1px 0 rgba(0,255,231,0.1);
+}
+
+#topBar {
+  position: absolute; top:0; left:0; right:216px;
+  display: flex; gap: 10px; padding: 12px 14px 0;
+}
+
+.hud-label {
+  font-family:'Share Tech Mono',monospace;
+  font-size:8px; letter-spacing:3px; color:var(--neon);
+  opacity:0.6; text-transform:uppercase; margin-bottom:2px;
+}
+.hud-value {
+  font-family:'Bebas Neue',sans-serif;
+  font-size:26px; line-height:1; letter-spacing:2px;
+}
+#scoreDisplay .hud-value { color:var(--neon); }
+#waveDisplay  .hud-value { color:var(--warn); }
+#killDisplay  .hud-value { color:var(--red);  }
+
+/* AI Panel */
+#aiPanel { position:absolute; top:12px; right:14px; width:192px; }
+#aiPanel .hud-panel { padding:9px 11px; }
+.ai-header { display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+.ai-icon {
+  width:26px; height:26px; border:1px solid var(--red);
+  border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:13px; box-shadow:0 0 8px rgba(255,45,85,0.4);
+  animation:aiPulse 2s infinite;
+}
+@keyframes aiPulse {
+  0%,100%{box-shadow:0 0 8px rgba(255,45,85,0.4)}
+  50%{box-shadow:0 0 16px rgba(255,45,85,0.8)}
+}
+.ai-title { font-family:'Share Tech Mono',monospace; font-size:9px; letter-spacing:2px; color:var(--red); }
+#aiThreatLevel {
+  font-family:'Bebas Neue',sans-serif; font-size:12px; letter-spacing:2px;
+  padding:2px 8px; border-radius:2px; margin-bottom:5px;
+}
+.threat-low  { color:var(--neon); border:1px solid rgba(0,255,231,0.3); }
+.threat-med  { color:var(--warn); border:1px solid rgba(255,204,0,0.3); }
+.threat-high { color:var(--red);  border:1px solid rgba(255,45,85,0.3); animation:aiPulse 1s infinite; }
+#aiModeDisplay { font-family:'Share Tech Mono',monospace; font-size:9px; letter-spacing:1px; margin-bottom:6px; }
+.trait-row { display:flex; justify-content:space-between; align-items:center; margin:4px 0; }
+.trait-name { font-family:'Share Tech Mono',monospace; font-size:8px; letter-spacing:1px; color:rgba(224,247,244,0.45); text-transform:uppercase; }
+.trait-bar-wrap { width:72px; }
+.trait-bar { height:3px; background:rgba(255,255,255,0.07); border-radius:2px; overflow:hidden; }
+.trait-fill { height:100%; border-radius:2px; transition:width 1s ease; }
+.tf-flank { background:linear-gradient(90deg,#ff2d55,#ff6b35); }
+.tf-trap  { background:linear-gradient(90deg,#ffcc00,#ff9500); }
+.tf-aggr  { background:linear-gradient(90deg,#00ffe7,#00b3ff); }
+
+/* Tactic feed */
+#tacticFeed {
+  position:absolute; top:108px; left:14px; width:248px;
+  display:flex; flex-direction:column; gap:5px;
+}
+.tactic-msg {
+  background:linear-gradient(135deg,rgba(0,20,30,0.92),rgba(0,10,20,0.85));
+  border:1px solid var(--border); border-left:3px solid var(--neon);
+  border-radius:0 4px 4px 0; padding:5px 9px;
+  font-family:'Share Tech Mono',monospace; font-size:9px; letter-spacing:1px;
+  color:var(--neon); backdrop-filter:blur(6px); opacity:0; transition:opacity 0.3s;
+}
+.tactic-msg.warn  { border-left-color:var(--red);  color:var(--red); }
+.tactic-msg.alert { border-left-color:var(--warn); color:var(--warn); }
+
+/* Crosshair */
+#crosshair {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  width:28px; height:28px; pointer-events:none;
+}
+#crosshair::before,#crosshair::after {
+  content:''; position:absolute; background:rgba(0,255,231,0.85); border-radius:1px;
+}
+#crosshair::before { width:2px; height:10px; top:0; left:13px; box-shadow:0 16px 0 rgba(0,255,231,0.85); }
+#crosshair::after  { height:2px; width:10px; left:0; top:13px; box-shadow:16px 0 0 rgba(0,255,231,0.85); }
+#crosshairDot {
+  position:absolute; top:50%; left:50%;
+  width:3px; height:3px; background:var(--red);
+  border-radius:50%; transform:translate(-50%,-50%);
+  box-shadow:0 0 4px var(--red);
+}
+
+/* Health */
+#healthArea { position:absolute; bottom:20px; left:14px; width:190px; }
+.bar-label { font-family:'Share Tech Mono',monospace; font-size:8px; letter-spacing:3px; color:var(--neon); opacity:0.7; margin-bottom:4px; }
+.bar-track { height:7px; background:rgba(255,255,255,0.07); border-radius:2px; overflow:hidden; border:1px solid rgba(0,255,231,0.15); }
+#healthFill { height:100%; width:100%; background:linear-gradient(90deg,#00ffe7,#00bfad); border-radius:2px; transition:width 0.2s ease,background 0.5s; box-shadow:0 0 8px rgba(0,255,231,0.5); }
+#healthFill.low { background:linear-gradient(90deg,#ff2d55,#ff6b35); box-shadow:0 0 8px rgba(255,45,85,0.6); }
+.bar-value { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--neon); margin-top:3px; }
+
+/* Ammo */
+#ammoArea { position:absolute; bottom:148px; right:14px; text-align:right; }
+#ammoCount { font-family:'Bebas Neue',sans-serif; font-size:48px; line-height:1; color:#fff; letter-spacing:2px; text-shadow:0 0 20px rgba(0,255,231,0.4); }
+#ammoMax   { font-family:'Share Tech Mono',monospace; font-size:11px; color:rgba(0,255,231,0.5); letter-spacing:2px; }
+#reloadMsg { font-family:'Bebas Neue',sans-serif; font-size:14px; color:var(--warn); letter-spacing:3px; display:none; animation:blink 0.4s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+/* Weapon */
+#weaponInfo { position:absolute; bottom:20px; left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap; }
+#weaponName { font-family:'Bebas Neue',sans-serif; font-size:16px; letter-spacing:4px; color:rgba(0,255,231,0.55); }
+
+/* Minimap */
+#minimap {
+  position:absolute; bottom:20px; right:14px;
+  width:140px; height:112px;
+  border:1px solid var(--border); border-radius:3px;
+  background:rgba(0,10,20,0.88); overflow:hidden;
+}
+#minimap canvas { display:block; width:140px; height:112px; }
+.minimap-label {
+  position:absolute; top:3px; left:50%; transform:translateX(-50%);
+  font-family:'Share Tech Mono',monospace; font-size:6px; letter-spacing:2px;
+  color:rgba(0,255,231,0.35); pointer-events:none; white-space:nowrap;
+}
+
+/* Hit marker */
+#hitMarker { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:20px; height:20px; opacity:0; pointer-events:none; }
+#hitMarker::before,#hitMarker::after { content:''; position:absolute; background:var(--red); }
+#hitMarker::before { width:2px; height:20px; left:9px; box-shadow:0 0 4px var(--red); }
+#hitMarker::after  { height:2px; width:20px; top:9px; box-shadow:0 0 4px var(--red); }
+#hitMarker.show { animation:hitFlash 0.15s ease forwards; }
+@keyframes hitFlash { 0%{opacity:1} 100%{opacity:0} }
+
+/* Damage vignette */
+#damageVignette {
+  position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse at center,transparent 50%,rgba(255,45,85,0.5) 100%);
+}
+#damageVignette.show { animation:dmgFlash 0.4s ease forwards; }
+@keyframes dmgFlash { 0%{opacity:1} 100%{opacity:0} }
+
+/* Scan overlay */
+.scan-line {
+  position:absolute; inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,231,0.007) 2px,rgba(0,255,231,0.007) 4px);
+  pointer-events:none; z-index:200;
+}
+.scan-sweep {
+  position:absolute; left:0; right:0; height:3px;
+  background:linear-gradient(90deg,transparent,var(--neon),transparent);
+  opacity:0.11; animation:scanDown 3s linear infinite;
+}
+@keyframes scanDown { 0%{top:-4px} 100%{top:100%} }
+
+/* ══ TOUCH CONTROLS ══════════════════════════ */
+#touchControls {
+  position:absolute; inset:0;
+  pointer-events:none; z-index:15;
+  display:none;
+}
+
+#joystickZone {
+  position:absolute; left:0; bottom:0;
+  width:50%; height:58%;
+  pointer-events:all;
+}
+
+#joystickBase {
+  position:absolute;
+  width:114px; height:114px; border-radius:50%;
+  border:2px solid rgba(0,255,231,0.22);
+  background:rgba(0,255,231,0.04);
+  transform:translate(-50%,-50%); display:none;
+}
+#joystickKnob {
+  position:absolute;
+  width:46px; height:46px; border-radius:50%;
+  background:rgba(0,255,231,0.32);
+  border:2px solid rgba(0,255,231,0.7);
+  box-shadow:0 0 14px rgba(0,255,231,0.4);
+  transform:translate(-50%,-50%); display:none;
+}
+
+#lookZone {
+  position:absolute; right:0; bottom:0;
+  width:50%; height:58%;
+  pointer-events:all;
+}
+
+#fireBtn {
+  position:absolute; right:22px; bottom:168px;
+  width:76px; height:76px; border-radius:50%;
+  border:2px solid rgba(255,45,85,0.6);
+  background:rgba(255,45,85,0.16);
+  pointer-events:all; display:none;
+  align-items:center; justify-content:center;
+  box-shadow:0 0 16px rgba(255,45,85,0.3);
+}
+#fireBtn span { font-family:'Bebas Neue',sans-serif; font-size:16px; letter-spacing:2px; color:var(--red); }
+#fireBtn.active { background:rgba(255,45,85,0.38); box-shadow:0 0 26px rgba(255,45,85,0.6); }
+
+#reloadBtn {
+  position:absolute; right:108px; bottom:178px;
+  width:54px; height:54px; border-radius:50%;
+  border:2px solid rgba(255,204,0,0.5);
+  background:rgba(255,204,0,0.09);
+  pointer-events:all; display:none;
+  align-items:center; justify-content:center;
+}
+#reloadBtn span { font-family:'Bebas Neue',sans-serif; font-size:11px; letter-spacing:1px; color:var(--warn); }
+
+/* ══ SCREENS ═════════════════════════════════ */
+.screen {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at center,#0a1520 0%,#050a0f 100%);
+  z-index:100; padding:20px;
+}
+.screen-title {
+  font-family:'Bebas Neue',sans-serif;
+  font-size:clamp(48px,10vw,80px); letter-spacing:10px;
+  color:var(--neon);
+  text-shadow:0 0 40px rgba(0,255,231,0.6),0 0 80px rgba(0,255,231,0.2);
+  line-height:1; text-align:center;
+}
+.screen-sub {
+  font-family:'Share Tech Mono',monospace;
+  font-size:clamp(9px,2vw,12px); letter-spacing:5px;
+  color:rgba(0,255,231,0.5); margin:10px 0 28px; text-align:center;
+}
+.screen-desc {
+  font-family:'Rajdhani',sans-serif;
+  font-size:clamp(13px,2vw,15px); color:rgba(224,247,244,0.5);
+  text-align:center; max-width:480px; line-height:1.7; margin-bottom:28px;
+}
+.btn {
+  font-family:'Bebas Neue',sans-serif; font-size:18px; letter-spacing:5px;
+  padding:14px 50px; border:1px solid var(--neon); background:transparent;
+  color:var(--neon); cursor:pointer; border-radius:2px;
+  position:relative; overflow:hidden; transition:all 0.2s; pointer-events:all;
+}
+.btn::before {
+  content:''; position:absolute; inset:0; background:var(--neon);
+  transform:scaleX(0); transform-origin:left; transition:transform 0.2s; z-index:-1;
+}
+.btn:hover { color:#050a0f; box-shadow:0 0 30px rgba(0,255,231,0.4); }
+.btn:hover::before { transform:scaleX(1); }
+
+.controls-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px 26px; margin-bottom:26px; }
+.ctrl-row { display:flex; gap:10px; align-items:center; }
+.key {
+  font-family:'Share Tech Mono',monospace; font-size:10px;
+  background:rgba(0,255,231,0.1); border:1px solid var(--border);
+  padding:3px 7px; border-radius:2px; color:var(--neon); min-width:38px; text-align:center;
+}
+.ctrl-desc { font-family:'Rajdhani',sans-serif; font-size:12px; color:rgba(224,247,244,0.5); letter-spacing:1px; }
+
+#gameOver    { display:none; }
+#pauseScreen { display:none; }
+
+.go-stats { display:flex; gap:36px; margin:24px 0 34px; }
+.go-stat  { text-align:center; }
+.go-stat-val { font-family:'Bebas Neue',sans-serif; font-size:40px; line-height:1; }
+.go-stat-lbl { font-family:'Share Tech Mono',monospace; font-size:8px; letter-spacing:3px; opacity:0.5; margin-top:3px; }
+</style>
+</head>
+<body>
+
+<div class="scan-line"></div>
+<div class="scan-sweep"></div>
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="topBar">
+    <div class="hud-panel" id="scoreDisplay">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="scoreVal">0</div>
+    </div>
+    <div class="hud-panel" id="waveDisplay">
+      <div class="hud-label">Wave</div>
+      <div class="hud-value" id="waveVal">1</div>
+    </div>
+    <div class="hud-panel" id="killDisplay">
+      <div class="hud-label">Kills</div>
+      <div class="hud-value" id="killVal">0</div>
+    </div>
+  </div>
+
+  <div id="aiPanel">
+    <div class="hud-panel">
+      <div class="ai-header">
+        <div class="ai-icon">🧠</div>
+        <div>
+          <div class="ai-title">NEMESIS AI</div>
+          <div id="aiThreatLevel" class="threat-low">THREAT: LOW</div>
+        </div>
+      </div>
+      <div id="aiModeDisplay" style="color:rgba(0,255,231,0.55)">◈ LEARNING...</div>
+      <div class="trait-row">
+        <span class="trait-name">FLANKING</span>
+        <div class="trait-bar-wrap"><div class="trait-bar"><div id="flankBar" class="trait-fill tf-flank" style="width:5%"></div></div></div>
+      </div>
+      <div class="trait-row">
+        <span class="trait-name">TRAPPING</span>
+        <div class="trait-bar-wrap"><div class="trait-bar"><div id="trapBar" class="trait-fill tf-trap" style="width:5%"></div></div></div>
+      </div>
+      <div class="trait-row">
+        <span class="trait-name">AGGRESSION</span>
+        <div class="trait-bar-wrap"><div class="trait-bar"><div id="aggrBar" class="trait-fill tf-aggr" style="width:20%"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tacticFeed"></div>
+  <div id="crosshair"><div id="crosshairDot"></div></div>
+
+  <div id="healthArea">
+    <div class="bar-label">◈ HEALTH</div>
+    <div class="bar-track"><div id="healthFill"></div></div>
+    <div class="bar-value"><span id="healthVal">100</span> / 100</div>
+  </div>
+
+  <div id="ammoArea">
+    <div class="hud-label" style="text-align:right">◈ AMMO</div>
+    <div id="ammoCount">30</div>
+    <div id="ammoMax">/ 30 · MAG</div>
+    <div id="reloadMsg">RELOADING...</div>
+  </div>
+
+  <div id="weaponInfo"><div id="weaponName">◈ M4A1 CARBINE ◈</div></div>
+
+  <div id="minimap">
+    <canvas id="mmCanvas" width="140" height="112"></canvas>
+    <div class="minimap-label">TACTICAL MAP</div>
+  </div>
+
+  <div id="hitMarker"></div>
+  <div id="damageVignette"></div>
+</div>
+
+<!-- TOUCH CONTROLS -->
+<div id="touchControls">
+  <div id="joystickZone">
+    <div id="joystickBase"></div>
+    <div id="joystickKnob"></div>
+  </div>
+  <div id="lookZone"></div>
+  <div id="fireBtn"><span>FIRE</span></div>
+  <div id="reloadBtn"><span>RELOAD</span></div>
+</div>
+
+<!-- START -->
+<div class="screen" id="startScreen">
+  <div class="screen-title">NEMESIS</div>
+  <div class="screen-sub">THE AI THAT LEARNS YOU</div>
+  <div class="screen-desc">
+    An adaptive AI studies your every move. Camp — it flanks.<br>
+    Rush — it sets traps. Repeat a tactic — it hard counters.<br>
+    <strong style="color:var(--neon)">Outthink an evolving opponent.</strong>
+  </div>
+  <div class="controls-grid" id="ctrlGrid">
+    <div class="ctrl-row"><span class="key">WASD</span><span class="ctrl-desc">Move</span></div>
+    <div class="ctrl-row"><span class="key">MOUSE</span><span class="ctrl-desc">Aim</span></div>
+    <div class="ctrl-row"><span class="key">CLICK</span><span class="ctrl-desc">Shoot</span></div>
+    <div class="ctrl-row"><span class="key">R</span><span class="ctrl-desc">Reload</span></div>
+  </div>
+  <button class="btn" onclick="startGame()">ENGAGE</button>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen" id="gameOver">
+  <div class="screen-title" style="color:var(--red);text-shadow:0 0 40px rgba(255,45,85,0.6)">K.I.A.</div>
+  <div class="screen-sub">NEMESIS HAS ADAPTED</div>
+  <div class="go-stats">
+    <div class="go-stat"><div class="go-stat-val" id="goScore" style="color:var(--neon)">0</div><div class="go-stat-lbl">SCORE</div></div>
+    <div class="go-stat"><div class="go-stat-val" id="goKills"  style="color:var(--red)">0</div><div class="go-stat-lbl">KILLS</div></div>
+    <div class="go-stat"><div class="go-stat-val" id="goWave"   style="color:var(--warn)">1</div><div class="go-stat-lbl">WAVE</div></div>
+  </div>
+  <div id="goAiAnalysis" class="screen-desc" style="margin-bottom:24px;font-size:13px"></div>
+  <button class="btn" onclick="restartGame()">RETRY</button>
+</div>
+
+<!-- PAUSE -->
+<div class="screen" id="pauseScreen">
+  <div class="screen-title" style="font-size:58px">PAUSED</div>
+  <div class="screen-sub" style="margin-bottom:28px">NEMESIS IS WAITING...</div>
+  <button class="btn" onclick="togglePause()">RESUME</button>
+</div>
+
+<script>
+// ═══════════════════════════════════
+//  NEMESIS — ADAPTIVE AI FPS
+// ═══════════════════════════════════
+
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const mmCanvas= document.getElementById('mmCanvas');
+const mmCtx   = mmCanvas.getContext('2d');
+
+function resize() { canvas.width=window.innerWidth; canvas.height=window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+// Touch detection
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+if(isTouch) {
+  document.getElementById('touchControls').style.display = 'block';
+  document.getElementById('joystickBase').style.display  = 'block';
+  document.getElementById('joystickKnob').style.display  = 'block';
+  document.getElementById('fireBtn').style.display       = 'flex';
+  document.getElementById('reloadBtn').style.display     = 'flex';
+  document.getElementById('ctrlGrid').innerHTML = `
+    <div class="ctrl-row"><span class="key">LEFT</span><span class="ctrl-desc">Joystick — Move</span></div>
+    <div class="ctrl-row"><span class="key">RIGHT</span><span class="ctrl-desc">Drag — Aim</span></div>
+    <div class="ctrl-row"><span class="key">FIRE</span><span class="ctrl-desc">Shoot</span></div>
+    <div class="ctrl-row"><span class="key">RELOAD</span><span class="ctrl-desc">Reload</span></div>
+  `;
+  // On touch, crosshair is always center; hide cursor-style elements that don't apply
+}
+
+// ── MAP ─────────────────────────────────────────
+const MAP_W = 1600, MAP_H = 1200;
+const walls = [], cover = [];
+
+function buildMap() {
+  walls.length=0; cover.length=0;
+  walls.push(
+    {x:0,y:0,w:MAP_W,h:22},
+    {x:0,y:MAP_H-22,w:MAP_W,h:22},
+    {x:0,y:0,w:22,h:MAP_H},
+    {x:MAP_W-22,y:0,w:22,h:MAP_H}
+  );
+  const defs=[
+    {x:200,y:200,w:90,h:32},{x:420,y:150,w:32,h:90},{x:620,y:260,w:110,h:24},
+    {x:310,y:420,w:24,h:110},{x:720,y:420,w:90,h:90},{x:920,y:200,w:32,h:130},
+    {x:1120,y:310,w:130,h:24},{x:260,y:720,w:24,h:130},{x:520,y:620,w:110,h:24},
+    {x:720,y:720,w:90,h:32},{x:920,y:620,w:32,h:110},{x:1120,y:720,w:130,h:24},
+    {x:360,y:920,w:90,h:32},{x:620,y:920,w:24,h:90},{x:820,y:960,w:110,h:24},
+    {x:1020,y:860,w:32,h:110},{x:1220,y:520,w:90,h:90},{x:460,y:470,w:70,h:24},
+    {x:1320,y:160,w:24,h:110},{x:160,y:560,w:90,h:24},
+  ];
+  cover.push(...defs); walls.push(...defs);
+}
+
+// ── STATE ───────────────────────────────────────
+let gameState='menu', score=0, kills=0, wave=1;
+let frameId=null, lastTime=0, waveSpawning=false;
+
+// ── PLAYER ──────────────────────────────────────
+const player = {
+  x:MAP_W/2, y:MAP_H/2, size:13, speed:195,
+  health:100, maxHealth:100, angle:0,
+  ammo:30, maxAmmo:30, reloading:false,
+  reloadTimer:0, reloadTime:1.6,
+  posTimer:0, posInterval:1.0, shotHistory:[],
+};
+
+// Camera — player always at screen centre
+function getCam() { return { x:player.x-canvas.width/2, y:player.y-canvas.height/2 }; }
+
+// ── KEYBOARD ────────────────────────────────────
+const keys = {};
+const mouse = { x:0, y:0, down:false };
+window.addEventListener('keydown', e=>{
+  keys[e.code]=true;
+  if(e.code==='Escape'&&gameState==='playing') togglePause();
+  if(e.code==='KeyR'&&gameState==='playing') startReload();
+});
+window.addEventListener('keyup', e=>{ keys[e.code]=false; });
+canvas.addEventListener('mousemove', e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+canvas.addEventListener('mousedown', e=>{ if(e.button===0){mouse.down=true; if(gameState==='playing') tryShoot();} });
+canvas.addEventListener('mouseup',   e=>{ if(e.button===0) mouse.down=false; });
+
+// ── TOUCH INPUT ─────────────────────────────────
+const JOY_R = 52; // joystick max radius in px
+const joyBase  = document.getElementById('joystickBase');
+const joyKnob  = document.getElementById('joystickKnob');
+const joyZone  = document.getElementById('joystickZone');
+const lookZone = document.getElementById('lookZone');
+const fireBtn  = document.getElementById('fireBtn');
+const reloadBtn= document.getElementById('reloadBtn');
+
+const touch = {
+  joyActive:false, joyId:null, joyStartX:0, joyStartY:0, joyDX:0, joyDY:0,
+  lookActive:false, lookId:null, lookLastX:0, lookLastY:0,
+  aimAngle:0,
+  fireHeld:false, fireTimer:0,
+};
+
+function placeJoy(cx,cy) {
+  joyBase.style.left=cx+'px'; joyBase.style.top=cy+'px';
+  joyKnob.style.left=cx+'px'; joyKnob.style.top=cy+'px';
+}
+function moveKnob(cx,cy) { joyKnob.style.left=cx+'px'; joyKnob.style.top=cy+'px'; }
+
+joyZone.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches) {
+    if(!touch.joyActive) {
+      touch.joyActive=true; touch.joyId=t.identifier;
+      touch.joyStartX=t.clientX; touch.joyStartY=t.clientY;
+      touch.joyDX=0; touch.joyDY=0;
+      placeJoy(t.clientX,t.clientY);
+    }
+  }
+},{passive:false});
+
+joyZone.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches) {
+    if(t.identifier===touch.joyId) {
+      let dx=t.clientX-touch.joyStartX, dy=t.clientY-touch.joyStartY;
+      const len=Math.sqrt(dx*dx+dy*dy);
+      if(len>JOY_R){dx=dx/len*JOY_R; dy=dy/len*JOY_R;}
+      touch.joyDX=dx/JOY_R; touch.joyDY=dy/JOY_R;
+      moveKnob(touch.joyStartX+dx, touch.joyStartY+dy);
+    }
+  }
+},{passive:false});
+
+joyZone.addEventListener('touchend', e=>{
+  for(const t of e.changedTouches) {
+    if(t.identifier===touch.joyId) {
+      touch.joyActive=false; touch.joyId=null;
+      touch.joyDX=0; touch.joyDY=0;
+      placeJoy(touch.joyStartX,touch.joyStartY);
+      moveKnob(touch.joyStartX,touch.joyStartY);
+    }
+  }
+},{passive:false});
+
+lookZone.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches) {
+    if(!touch.lookActive) {
+      touch.lookActive=true; touch.lookId=t.identifier;
+      touch.lookLastX=t.clientX; touch.lookLastY=t.clientY;
+    }
+  }
+},{passive:false});
+
+lookZone.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches) {
+    if(t.identifier===touch.lookId) {
+      const dx=t.clientX-touch.lookLastX;
+      touch.aimAngle+=dx*0.013; // horizontal drag rotates aim
+      touch.lookLastX=t.clientX; touch.lookLastY=t.clientY;
+    }
+  }
+},{passive:false});
+
+lookZone.addEventListener('touchend', e=>{
+  for(const t of e.changedTouches) {
+    if(t.identifier===touch.lookId) { touch.lookActive=false; touch.lookId=null; }
+  }
+},{passive:false});
+
+fireBtn.addEventListener('touchstart', e=>{
+  e.preventDefault(); touch.fireHeld=true;
+  fireBtn.classList.add('active');
+  if(gameState==='playing') tryShoot();
+},{passive:false});
+fireBtn.addEventListener('touchend', e=>{
+  e.preventDefault(); touch.fireHeld=false; fireBtn.classList.remove('active');
+},{passive:false});
+
+reloadBtn.addEventListener('touchstart', e=>{
+  e.preventDefault(); if(gameState==='playing') startReload();
+},{passive:false});
+
+// ── BULLETS & FX ────────────────────────────────
+const bullets=[], enemyBullets=[], particles=[], traps=[];
+let shootCooldown=0;
+const SHOOT_RATE=0.13; // auto-fire interval (s)
+
+function tryShoot() {
+  if(player.reloading||player.ammo<=0){
+    if(player.ammo<=0&&!player.reloading) startReload(); return;
+  }
+  player.ammo--; updateAmmoHUD();
+  const spread=0.04;
+  const ang=player.angle+(Math.random()-0.5)*spread;
+  bullets.push({x:player.x,y:player.y,vx:Math.cos(ang)*730,vy:Math.sin(ang)*730,life:1.2,trail:[]});
+  spawnFX(player.x,player.y,'#ffffcc',4,90,player.angle);
+  player.shotHistory.push({x:player.x,y:player.y,t:Date.now()});
+  if(player.shotHistory.length>50) player.shotHistory.shift();
+  ai.recordPlayerShot(player.x,player.y);
+  shootCooldown=SHOOT_RATE;
+}
+
+function startReload() {
+  if(player.reloading||player.ammo===player.maxAmmo) return;
+  player.reloading=true; player.reloadTimer=0;
+  document.getElementById('reloadMsg').style.display='block';
+}
+
+function spawnFX(x,y,color,n,speed,angle) {
+  for(let i=0;i<n;i++){
+    const a=angle+(Math.random()-0.5)*1.6, s=speed*(0.5+Math.random()*0.5);
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,maxLife:0.25+Math.random()*0.3,color,size:2+Math.random()*2});
+  }
+}
+
+// ── AI SYSTEM ───────────────────────────────────
+const ai = {
+  playerCampScore:0, playerRushScore:0, playerSpamScore:0,
+  flankWeight:0, trapWeight:0, aggrWeight:0.2,
+  detectedPattern:'NONE',
+  playerPosWindow:[], lastShotZones:[],
+  analysisTimer:0, analysisInterval:3.5, alertCooldown:0,
+
+  recordPlayerPos(x,y){ this.playerPosWindow.push({x,y}); if(this.playerPosWindow.length>20) this.playerPosWindow.shift(); },
+  recordPlayerShot(x,y){ this.lastShotZones.push({x:Math.floor(x/200)*200,y:Math.floor(y/200)*200}); if(this.lastShotZones.length>15) this.lastShotZones.shift(); },
+
+  analyzeMovement(){
+    if(this.playerPosWindow.length<5) return;
+    const rec=this.playerPosWindow.slice(-10); let tot=0;
+    for(let i=1;i<rec.length;i++){const dx=rec[i].x-rec[i-1].x,dy=rec[i].y-rec[i-1].y; tot+=Math.sqrt(dx*dx+dy*dy);}
+    const avg=tot/(rec.length-1);
+    if(avg<18){this.playerCampScore=Math.min(30,this.playerCampScore+1); this.playerRushScore=Math.max(0,this.playerRushScore-0.5);}
+    else if(avg>75){this.playerRushScore=Math.min(30,this.playerRushScore+1); this.playerCampScore=Math.max(0,this.playerCampScore-0.5);}
+    else{this.playerCampScore=Math.max(0,this.playerCampScore-0.3); this.playerRushScore=Math.max(0,this.playerRushScore-0.3);}
+  },
+
+  analyzeShotPattern(){
+    if(this.lastShotZones.length<6) return;
+    const m={}; for(const z of this.lastShotZones.slice(-8)){const k=`${z.x},${z.y}`; m[k]=(m[k]||0)+1;}
+    const mx=Math.max(...Object.values(m));
+    if(mx>=4) this.playerSpamScore=Math.min(15,this.playerSpamScore+1.5);
+    else this.playerSpamScore=Math.max(0,this.playerSpamScore-0.5);
+  },
+
+  update(dt){
+    this.analysisTimer+=dt; this.alertCooldown-=dt;
+    if(this.analysisTimer>=this.analysisInterval){
+      this.analysisTimer=0; this.analyzeMovement(); this.analyzeShotPattern(); this.updateBehavior();
+    }
+  },
+
+  updateBehavior(){
+    const prev=this.detectedPattern;
+    if(this.playerCampScore>=15)      this.detectedPattern='CAMPING';
+    else if(this.playerRushScore>=15) this.detectedPattern='RUSHING';
+    else if(this.playerSpamScore>=7)  this.detectedPattern='SPAM';
+    else                              this.detectedPattern='ADAPTIVE';
+
+    if(this.detectedPattern==='CAMPING'){
+      this.flankWeight=Math.min(1,this.flankWeight+0.12);
+      if(prev!=='CAMPING'&&this.alertCooldown<=0){addTacticMsg('⚠ CAMPING DETECTED — INITIATING FLANK','warn'); this.alertCooldown=10;}
+    } else if(this.detectedPattern==='RUSHING'){
+      this.trapWeight=Math.min(1,this.trapWeight+0.12);
+      if(prev!=='RUSHING'&&this.alertCooldown<=0){addTacticMsg('⚠ RUSH DETECTED — LAYING TRAPS','warn'); this.alertCooldown=10; spawnTraps();}
+    } else if(this.detectedPattern==='SPAM'){
+      this.aggrWeight=Math.min(1,this.aggrWeight+0.15);
+      if(prev!=='SPAM'&&this.alertCooldown<=0){addTacticMsg('⚠ PATTERN SPAM — HARD COUNTERING','warn'); this.alertCooldown=10;}
+    } else {
+      this.flankWeight=Math.max(0,this.flankWeight-0.02);
+      this.trapWeight=Math.max(0,this.trapWeight-0.02);
+      this.aggrWeight=Math.max(0.2,this.aggrWeight-0.02);
+    }
+    updateAIHUD((this.flankWeight+this.trapWeight+this.aggrWeight)/3);
+  },
+};
+
+// ── ENEMIES ─────────────────────────────────────
+const enemies=[];
+
+function spawnEnemy(forceFlank=false){
+  let x,y,tries=0;
+  do{ x=55+Math.random()*(MAP_W-110); y=55+Math.random()*(MAP_H-110); tries++; }
+  while(tries<25&&dist(x,y,player.x,player.y)<360);
+  const isFlank=forceFlank||(Math.random()<ai.flankWeight);
+  // EASIER values vs original
+  enemies.push({
+    x,y,size:13,
+    speed: 85+wave*5+ai.aggrWeight*40,            // slower (was 120+wave*8+60)
+    health: 2+Math.floor(wave/3),                  // less HP (was 3+wave/2)
+    maxHealth: 2+Math.floor(wave/3),
+    angle:0, shotCooldown:0,
+    shotInterval: Math.max(1.3,2.6-wave*0.07-ai.aggrWeight*0.3), // slower fire (was max 0.6)
+    flankAngle:Math.random()*Math.PI*2, flankTimer:0, stateTimer:0,
+    isFlank, isTrap:false,
+    color:isFlank?'#ff6b35':'#ff2d55', alertFlash:0,
+  });
+}
+
+function spawnWave(){
+  if(gameState!=='playing') return;
+  const count=Math.min(2+wave,10); // max 10 (was 12)
+  const flankCount=Math.round(ai.flankWeight*count);
+  for(let i=0;i<count;i++) spawnEnemy(i<flankCount);
+  addTacticMsg(`◈ WAVE ${wave} — ${count} ENEMIES`,'alert');
+}
+
+function spawnTraps(){
+  traps.length=0;
+  const n=2+Math.floor(ai.trapWeight*3); // fewer traps
+  for(let i=0;i<n;i++){
+    const ang=Math.random()*Math.PI*2, d=170+Math.random()*230;
+    const tx=player.x+Math.cos(ang)*d, ty=player.y+Math.sin(ang)*d;
+    if(tx>40&&tx<MAP_W-40&&ty>40&&ty<MAP_H-40) traps.push({x:tx,y:ty,active:true,flashTimer:0});
+  }
+}
+
+function updateEnemy(e,dt){
+  e.stateTimer+=dt; e.shotCooldown-=dt; e.alertFlash-=dt;
+  const dx=player.x-e.x,dy=player.y-e.y,d=Math.sqrt(dx*dx+dy*dy);
+  e.angle=Math.atan2(dy,dx);
+  if(e.isFlank){
+    e.flankTimer+=dt;
+    const side=e.flankAngle>Math.PI?1:-1;
+    const fa=e.angle+Math.PI*0.65*side;
+    if(d>190) moveE(e,Math.cos(fa),Math.sin(fa),dt); else {e.isFlank=false; e.alertFlash=0.4;}
+    if(e.flankTimer>5){e.flankAngle=Math.random()*Math.PI*2; e.flankTimer=0;}
+  } else {
+    if(d>75) moveE(e,dx/d,dy/d,dt);
+  }
+  if(d<530&&e.shotCooldown<=0){
+    e.shotCooldown=e.shotInterval*(0.8+Math.random()*0.4);
+    const ang=e.angle+(Math.random()-0.5)*0.14; // wider spread = easier to dodge
+    enemyBullets.push({x:e.x,y:e.y,vx:Math.cos(ang)*430,vy:Math.sin(ang)*430,life:1.7,damage:8}); // slower bullets
+  }
+}
+
+function moveE(e,nx,ny,dt){
+  const spd=e.speed*dt;
+  let newX=e.x+nx*spd,newY=e.y+ny*spd,bX=false,bY=false;
+  for(const w of walls){
+    if(overlap(newX-e.size,e.y-e.size,e.size*2,e.size*2,w.x,w.y,w.w,w.h)) bX=true;
+    if(overlap(e.x-e.size,newY-e.size,e.size*2,e.size*2,w.x,w.y,w.w,w.h)) bY=true;
+  }
+  e.x=clamp(bX?e.x:newX,30,MAP_W-30); e.y=clamp(bY?e.y:newY,30,MAP_H-30);
+}
+
+// ── HELPERS ─────────────────────────────────────
+function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
+function dist(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1;return Math.sqrt(dx*dx+dy*dy);}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+
+// ── UPDATE ──────────────────────────────────────
+function update(dt){
+  if(gameState!=='playing') return;
+  shootCooldown-=dt;
+
+  // Movement
+  let mx=0,my=0;
+  if(keys['KeyW']||keys['ArrowUp'])   my=-1;
+  if(keys['KeyS']||keys['ArrowDown']) my=1;
+  if(keys['KeyA']||keys['ArrowLeft']) mx=-1;
+  if(keys['KeyD']||keys['ArrowRight'])mx=1;
+  if(isTouch&&touch.joyActive){mx=touch.joyDX; my=touch.joyDY;}
+  if(mx!==0&&my!==0){const l=Math.sqrt(mx*mx+my*my);mx/=l;my/=l;}
+
+  const spd=player.speed*(keys['ShiftLeft']||keys['ShiftRight']?1.55:1)*dt;
+  let nx=player.x+mx*spd, ny=player.y+my*spd, bX=false, bY=false;
+  for(const w of walls){
+    if(overlap(nx-player.size,player.y-player.size,player.size*2,player.size*2,w.x,w.y,w.w,w.h)) bX=true;
+    if(overlap(player.x-player.size,ny-player.size,player.size*2,player.size*2,w.x,w.y,w.w,w.h)) bY=true;
+  }
+  player.x=clamp(bX?player.x:nx,30,MAP_W-30);
+  player.y=clamp(bY?player.y:ny,30,MAP_H-30);
+
+  // Aim
+  if(isTouch) player.angle=touch.aimAngle;
+  else player.angle=Math.atan2(mouse.y-canvas.height/2, mouse.x-canvas.width/2);
+
+  // Auto-fire
+  if((mouse.down||touch.fireHeld)&&shootCooldown<=0) tryShoot();
+
+  // Reload
+  if(player.reloading){
+    player.reloadTimer+=dt;
+    if(player.reloadTimer>=player.reloadTime){
+      player.reloading=false; player.ammo=player.maxAmmo;
+      document.getElementById('reloadMsg').style.display='none';
+      addTacticMsg('◈ RELOADED',''); updateAmmoHUD();
+    }
+  }
+
+  // AI
+  ai.update(dt);
+  player.posTimer+=dt;
+  if(player.posTimer>=player.posInterval){player.posTimer=0; ai.recordPlayerPos(player.x,player.y);}
+
+  // Player bullets
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];
+    b.trail.push({x:b.x,y:b.y}); if(b.trail.length>5) b.trail.shift();
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    let hit=false;
+    for(const w of walls){if(b.x>w.x&&b.x<w.x+w.w&&b.y>w.y&&b.y<w.y+w.h){hit=true;spawnFX(b.x,b.y,'#aaa',3,50,0);break;}}
+    if(hit||b.life<=0){bullets.splice(i,1);continue;}
+    for(let j=enemies.length-1;j>=0;j--){
+      const e=enemies[j];
+      if(dist(b.x,b.y,e.x,e.y)<e.size+5){
+        e.health--; spawnFX(b.x,b.y,'#ff2d55',6,130,b.vx>0?0:Math.PI); showHitMarker();
+        if(e.health<=0){
+          spawnFX(e.x,e.y,'#ff2d55',14,190,0); spawnFX(e.x,e.y,'#ff6b35',8,140,0);
+          score+=100+wave*10; kills++; enemies.splice(j,1); updateTopHUD();
+        }
+        bullets.splice(i,1); hit=true; break;
+      }
+    }
+    if(hit) continue;
+  }
+
+  // Enemy bullets
+  for(let i=enemyBullets.length-1;i>=0;i--){
+    const b=enemyBullets[i];
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    let hit=false;
+    for(const w of walls){if(b.x>w.x&&b.x<w.x+w.w&&b.y>w.y&&b.y<w.y+w.h){hit=true;break;}}
+    if(hit||b.life<=0){enemyBullets.splice(i,1);continue;}
+    if(dist(b.x,b.y,player.x,player.y)<player.size+5){
+      player.health-=b.damage; enemyBullets.splice(i,1);
+      showDamage(); updateHealthHUD();
+      if(player.health<=0){endGame();return;}
+    }
+  }
+
+  // Traps
+  for(let i=traps.length-1;i>=0;i--){
+    const t=traps[i]; t.flashTimer+=dt;
+    if(t.active&&dist(t.x,t.y,player.x,player.y)<27){
+      player.health-=20; traps.splice(i,1); showDamage();
+      addTacticMsg('◈ TRAP! -20 HP','warn'); updateHealthHUD();
+      if(player.health<=0){endGame();return;}
+    }
+  }
+
+  // Enemies
+  for(const e of enemies) updateEnemy(e,dt);
+
+  // Particles
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.88; p.vy*=0.88;
+    p.life-=dt/p.maxLife; if(p.life<=0) particles.splice(i,1);
+  }
+
+  // Wave complete
+  if(enemies.length===0&&!waveSpawning){
+    waveSpawning=true; wave++; updateTopHUD();
+    addTacticMsg('◈ WAVE CLEARED — NEMESIS ADAPTING...','');
+    if(ai.trapWeight>0.3) spawnTraps();
+    // Small health regen between waves — EASIER
+    player.health=Math.min(player.maxHealth,player.health+15);
+    updateHealthHUD();
+    setTimeout(()=>{ spawnWave(); waveSpawning=false; },2200);
+  }
+
+  drawMinimap();
+}
+
+// ── DRAW ────────────────────────────────────────
+function draw(){
+  const W=canvas.width, H=canvas.height, cam=getCam();
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  ctx.translate(-cam.x,-cam.y);
+
+  // Void outside map
+  ctx.fillStyle='#030810';
+  ctx.fillRect(cam.x-60,cam.y-60,W+120,H+120);
+
+  // Ground + grid
+  ctx.fillStyle='#070e18'; ctx.fillRect(0,0,MAP_W,MAP_H);
+  ctx.strokeStyle='rgba(0,255,231,0.033)'; ctx.lineWidth=1;
+  for(let gx=0;gx<MAP_W;gx+=80){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,MAP_H);ctx.stroke();}
+  for(let gy=0;gy<MAP_H;gy+=80){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(MAP_W,gy);ctx.stroke();}
+
+  // Outer walls
+  ctx.fillStyle='#0d1f2d';
+  ctx.fillRect(0,0,MAP_W,22); ctx.fillRect(0,MAP_H-22,MAP_W,22);
+  ctx.fillRect(0,0,22,MAP_H); ctx.fillRect(MAP_W-22,0,22,MAP_H);
+
+  // Cover blocks
+  for(const c of cover){
+    ctx.fillStyle='#0f2030'; ctx.fillRect(c.x,c.y,c.w,c.h);
+    ctx.strokeStyle='rgba(0,255,231,0.13)'; ctx.lineWidth=1; ctx.strokeRect(c.x,c.y,c.w,c.h);
+    ctx.fillStyle='rgba(0,255,231,0.04)'; ctx.fillRect(c.x,c.y,c.w,4);
+  }
+
+  // Traps
+  for(const t of traps){
+    if(!t.active) continue;
+    const p=Math.sin(t.flashTimer*6)*0.4+0.6;
+    ctx.save(); ctx.globalAlpha=p;
+    ctx.strokeStyle='#ffcc00'; ctx.lineWidth=1.5; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.arc(t.x,t.y,14,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#ffcc00'; ctx.font='11px Share Tech Mono';
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('⚠',t.x,t.y);
+    ctx.restore();
+  }
+
+  // Enemy bullets
+  ctx.shadowColor='#ff2d55'; ctx.shadowBlur=6;
+  for(const b of enemyBullets){ctx.fillStyle='#ff4488'; ctx.beginPath(); ctx.arc(b.x,b.y,3,0,Math.PI*2); ctx.fill();}
+  ctx.shadowBlur=0;
+
+  // Player bullets
+  for(const b of bullets){
+    if(b.trail.length>1){
+      ctx.beginPath(); ctx.moveTo(b.trail[0].x,b.trail[0].y);
+      for(let i=1;i<b.trail.length;i++) ctx.lineTo(b.trail[i].x,b.trail[i].y);
+      ctx.strokeStyle='rgba(255,255,200,0.26)'; ctx.lineWidth=1; ctx.stroke();
+    }
+    ctx.shadowColor='#fff'; ctx.shadowBlur=8;
+    ctx.fillStyle='#ffffcc'; ctx.beginPath(); ctx.arc(b.x,b.y,3,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+
+  // Particles
+  for(const p of particles){
+    ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  // Enemies
+  for(const e of enemies){
+    ctx.save(); ctx.translate(e.x,e.y);
+    if(e.alertFlash>0){
+      ctx.globalAlpha=Math.sin(e.alertFlash*20)*0.5+0.5;
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,0,e.size+6,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+    }
+    ctx.shadowColor=e.color; ctx.shadowBlur=14; ctx.rotate(e.angle);
+    ctx.fillStyle=e.color;
+    ctx.beginPath(); ctx.moveTo(e.size,0); ctx.lineTo(-e.size,e.size*0.8); ctx.lineTo(-e.size*0.5,0); ctx.lineTo(-e.size,-e.size*0.8); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur=0; ctx.rotate(-e.angle);
+    const hp=e.health/e.maxHealth;
+    ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(-14,-e.size-8,28,4);
+    ctx.fillStyle=hp>0.5?'#00ffe7':hp>0.25?'#ffcc00':'#ff2d55'; ctx.fillRect(-14,-e.size-8,28*hp,4);
+    ctx.restore();
+  }
+
+  // Player
+  ctx.save(); ctx.translate(player.x,player.y);
+  ctx.shadowColor='#00ffe7'; ctx.shadowBlur=22; ctx.rotate(player.angle);
+  ctx.fillStyle='#00ffe7';
+  ctx.beginPath(); ctx.moveTo(player.size+4,0); ctx.lineTo(-player.size,player.size*0.8); ctx.lineTo(-player.size*0.4,0); ctx.lineTo(-player.size,-player.size*0.8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.fillRect(player.size,-2,10,4);
+  ctx.shadowBlur=0; ctx.restore();
+
+  ctx.restore();
+}
+
+// ── MINIMAP ─────────────────────────────────────
+function drawMinimap(){
+  const MW=140,MH=112,sX=MW/MAP_W,sY=MH/MAP_H;
+  mmCtx.clearRect(0,0,MW,MH);
+  mmCtx.fillStyle='rgba(0,10,20,0.95)'; mmCtx.fillRect(0,0,MW,MH);
+  mmCtx.fillStyle='rgba(0,255,231,0.14)';
+  for(const c of cover) mmCtx.fillRect(c.x*sX,c.y*sY,Math.max(1,c.w*sX),Math.max(1,c.h*sY));
+  for(const t of traps){
+    if(!t.active) continue;
+    mmCtx.fillStyle='rgba(255,204,0,0.8)'; mmCtx.fillRect(t.x*sX-2,t.y*sY-2,4,4);
+  }
+  for(const e of enemies){
+    mmCtx.fillStyle=e.isFlank?'#ff6b35':'#ff2d55'; mmCtx.fillRect(e.x*sX-2,e.y*sY-2,5,5);
+  }
+  mmCtx.fillStyle='#00ffe7'; mmCtx.shadowColor='#00ffe7'; mmCtx.shadowBlur=4;
+  mmCtx.fillRect(player.x*sX-3,player.y*sY-3,6,6); mmCtx.shadowBlur=0;
+}
+
+// ── HUD HELPERS ─────────────────────────────────
+function updateTopHUD(){
+  document.getElementById('scoreVal').textContent=score.toLocaleString();
+  document.getElementById('waveVal').textContent=wave;
+  document.getElementById('killVal').textContent=kills;
+}
+function updateHealthHUD(){
+  const pct=Math.max(0,player.health/player.maxHealth*100);
+  document.getElementById('healthFill').style.width=pct+'%';
+  document.getElementById('healthFill').className='health'+(pct<30?' low':'');
+  document.getElementById('healthVal').textContent=Math.max(0,Math.round(player.health));
+}
+function updateAmmoHUD(){ document.getElementById('ammoCount').textContent=player.ammo; }
+function showHitMarker(){ const hm=document.getElementById('hitMarker'); hm.className='show'; setTimeout(()=>hm.className='',200); }
+function showDamage(){ const dv=document.getElementById('damageVignette'); dv.className='show'; setTimeout(()=>dv.className='',500); }
+function addTacticMsg(txt,type=''){
+  const feed=document.getElementById('tacticFeed');
+  const msg=document.createElement('div');
+  msg.className='tactic-msg'+(type?' '+type:'');
+  msg.textContent=txt; feed.appendChild(msg);
+  setTimeout(()=>{ msg.style.opacity='1'; },10);
+  while(feed.children.length>5) feed.removeChild(feed.firstChild);
+  setTimeout(()=>{ msg.style.opacity='0'; setTimeout(()=>msg.remove(),500); },5000);
+}
+function updateAIHUD(threat){
+  document.getElementById('flankBar').style.width=(ai.flankWeight*100)+'%';
+  document.getElementById('trapBar').style.width=(ai.trapWeight*100)+'%';
+  document.getElementById('aggrBar').style.width=(ai.aggrWeight*100)+'%';
+  const el=document.getElementById('aiThreatLevel');
+  if(threat>0.6){el.className='threat-high';el.textContent='THREAT: CRITICAL';}
+  else if(threat>0.35){el.className='threat-med';el.textContent='THREAT: HIGH';}
+  else{el.className='threat-low';el.textContent='THREAT: LOW';}
+  const modes={CAMPING:'◈ FLANKING YOU',RUSHING:'◈ SETTING TRAPS',SPAM:'◈ HARD COUNTERING',ADAPTIVE:'◈ STUDYING YOU',NONE:'◈ LEARNING...'};
+  const modeColors={CAMPING:'#ff6b35',RUSHING:'#ffcc00',SPAM:'#ff2d55',ADAPTIVE:'var(--neon)',NONE:'rgba(0,255,231,0.5)'};
+  const md=document.getElementById('aiModeDisplay');
+  md.textContent=modes[ai.detectedPattern]||'◈ LEARNING...';
+  md.style.color=modeColors[ai.detectedPattern]||'rgba(0,255,231,0.5)';
+}
+
+// ── GAME FLOW ───────────────────────────────────
+function initGame(){
+  score=0;kills=0;wave=1;lastTime=0;waveSpawning=false;
+  player.x=MAP_W/2;player.y=MAP_H/2;
+  player.health=100;player.ammo=30;player.reloading=false;
+  player.posTimer=0;player.shotHistory=[];
+  touch.aimAngle=0;touch.joyDX=0;touch.joyDY=0;
+  touch.joyActive=false;touch.lookActive=false;touch.fireHeld=false;
+  shootCooldown=0;
+  ai.playerCampScore=0;ai.playerRushScore=0;ai.playerSpamScore=0;
+  ai.flankWeight=0;ai.trapWeight=0;ai.aggrWeight=0.2;
+  ai.detectedPattern='NONE';ai.playerPosWindow=[];ai.lastShotZones=[];
+  enemies.length=0;bullets.length=0;enemyBullets.length=0;
+  particles.length=0;traps.length=0;
+  buildMap();updateTopHUD();updateHealthHUD();updateAmmoHUD();
+  document.getElementById('reloadMsg').style.display='none';
+  document.getElementById('aiThreatLevel').className='threat-low';
+  document.getElementById('aiThreatLevel').textContent='THREAT: LOW';
+  document.getElementById('tacticFeed').innerHTML='';
+  spawnWave();
+}
+function startGame(){ document.getElementById('startScreen').style.display='none'; gameState='playing'; initGame(); loop(performance.now()); }
+function restartGame(){ document.getElementById('gameOver').style.display='none'; gameState='playing'; initGame(); loop(performance.now()); }
+function togglePause(){
+  if(gameState==='playing'){
+    gameState='paused'; document.getElementById('pauseScreen').style.display='flex'; cancelAnimationFrame(frameId);
+  } else if(gameState==='paused'){
+    gameState='playing'; document.getElementById('pauseScreen').style.display='none'; lastTime=0; loop(performance.now());
+  }
+}
+function endGame(){
+  gameState='gameover'; cancelAnimationFrame(frameId);
+  document.getElementById('gameOver').style.display='flex';
+  document.getElementById('goScore').textContent=score.toLocaleString();
+  document.getElementById('goKills').textContent=kills;
+  document.getElementById('goWave').textContent=wave;
+  let analysis='';
+  if(ai.playerCampScore>10) analysis+='NEMESIS detected camping and began flanking. ';
+  if(ai.playerRushScore>10) analysis+='Rush tactics were countered with traps. ';
+  if(ai.playerSpamScore>5)  analysis+='Pattern spam was identified and hard countered. ';
+  if(!analysis) analysis='NEMESIS was still learning your patterns. Vary your tactics next time.';
+  document.getElementById('goAiAnalysis').textContent='AI ANALYSIS: '+analysis;
+}
+
+// ── LOOP ────────────────────────────────────────
+function loop(ts){
+  if(gameState!=='playing') return;
+  if(lastTime===0) lastTime=ts;
+  const dt=Math.min((ts-lastTime)/1000,0.05);
+  lastTime=ts; update(dt); draw();
+  frameId=requestAnimationFrame(loop);
+}
+
+// Boot
+buildMap(); updateAmmoHUD(); updateHealthHUD();
+</script>
+</body>
+</html>
